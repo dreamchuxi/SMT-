@@ -1,0 +1,124 @@
+"""
+[INPUT]: 根目录 index.html、examples/demo-board/ 示例文件与本地 Chromium/Edge 浏览器。
+[OUTPUT]: 全链路离线交互断言（点击、镜像、放大、演示、三件套导入、降级导入、删除与空态恢复）。
+[POS]: tests/ 的主端到端验证脚本，不产生持久化脏文件。
+[PROTOCOL]: Update this header on change, then check GEMINI.md
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+INDEX_HTML = REPO_ROOT / "index.html"
+DEMO_DIR = REPO_ROOT / "examples" / "demo-board"
+
+
+def launch_browser(p):
+    exe = os.environ.get("CHROMIUM_EXE")
+    candidates = [
+        exe,
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    ]
+    for c in candidates:
+        if c and Path(c).exists():
+            return p.chromium.launch(executable_path=c, headless=True)
+    return p.chromium.launch(headless=True)
+
+
+def run_tests() -> None:
+    page_errors: list[str] = []
+    with sync_playwright() as p:
+        browser = launch_browser(p)
+        page = browser.new_page(viewport={"width": 1440, "height": 960}, reduced_motion="reduce")
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+        page.on("dialog", lambda d: d.accept())
+        page.context.set_offline(True)
+        page.goto(INDEX_HTML.as_uri())
+
+        def ids() -> set[str]:
+            return set(page.locator("#mapHost [data-target]").evaluate_all("(els)=>els.map(e=>e.dataset.target)"))
+
+        # 1. Built-in Demo-555 loaded cleanly
+        assert page.locator("#boardChips .chip").count() == 1
+        assert page.locator("#cards button").count() == 11
+        print("[PASS] Demo-555 loaded: 1 board, 11 BOM groups")
+
+        # 2. Multi-ref part highlight + zoom + slideshow
+        page.locator('#cards [data-code="DEMO-R10K"]').click()
+        assert ids() == {"R1", "R2", "R3"}, ids()
+        page.locator('#refs [data-ref="R2"]').click()
+        assert ids() == {"R2"} and page.locator("#smallMap").is_visible()
+        assert float(page.locator("#mapHost svg").get_attribute("viewBox").split()[2]) < 50
+        page.locator("#play").click()
+        before = ids()
+        page.wait_for_timeout(2500)
+        assert ids() != before, "slideshow did not advance"
+        page.locator("#play").click()
+        page.locator("#overview").click()
+        assert ids() == {"R1", "R2", "R3"}
+        print("[PASS] Multi-ref highlight, zoom, minimap, and slideshow")
+
+        # 3. Cross-side Top/Bottom part (1k resistor R4 Top + R5 Bottom) & mirror transform
+        page.locator('#cards [data-code="DEMO-R1K"]').click()
+        assert page.locator("#faces button").count() == 2
+        page.locator("#faces button").nth(1).click()
+        assert ids() == {"R5"} and "背面" in page.locator("#face").inner_text()
+        assert page.locator("#mapHost svg > g").first.get_attribute("transform") == "matrix(-1 0 0 -1 50 36)"
+        print("[PASS] Cross-side navigation and backside horizontal mirror matrix")
+
+        # 4. Click PCB label to reverse-lookup part
+        page.locator('#cards [data-code="DEMO-U2"]').click()
+        page.locator('#mapHost g[data-ref="U2"] text').click()
+        assert ids() == {"U2"} and "NE555DR" in page.locator("#targetInfo").inner_text()
+        print("[PASS] Reverse lookup from PCB SVG")
+
+        # 5. Full 3-file import (CSV CPL + CSV BOM with quoted commas + Gerber review ZIP)
+        page.locator("#addBoard").click()
+        page.locator("#fCpl").set_input_files(str(DEMO_DIR / "demo_cpl.csv"))
+        page.locator("#fBom").set_input_files(str(DEMO_DIR / "demo_bom.csv"))
+        page.locator("#fPcb").set_input_files(str(DEMO_DIR / "demo_gerber_review.zip"))
+        page.locator("#bName").fill("导入测试板-真实焊盘")
+        page.locator("#impGo").click()
+        page.wait_for_selector("#importNote.ok", timeout=30000)
+        note = page.locator("#importNote").inner_text()
+        assert "16 个位号" in note and "真实焊盘" in note and "50 × 36 mm" in note, note
+        assert page.locator("#boardChips .chip").count() == 3  # 全部 + 示例板 + 导入板
+        print("[PASS] 3-file import (CSV + ZIP real pads + outline)")
+
+        # 6. Degraded 2-file import without Gerber/PCB file (synthetic pads)
+        page.locator("#addBoard").click()
+        page.locator("#fCpl").set_input_files(str(DEMO_DIR / "demo_cpl.csv"))
+        page.locator("#fBom").set_input_files(str(DEMO_DIR / "demo_bom.csv"))
+        page.locator("#bName").fill("无板文件测试")
+        page.locator("#impGo").click()
+        page.wait_for_selector("#importNote.ok", timeout=30000)
+        note2 = page.locator("#importNote").inner_text()
+        assert "16 个位号" in note2 and "示意焊盘" in note2, note2
+        print("[PASS] 2-file degraded import (synthetic pads)")
+
+        # 7. Delete all boards -> clean empty state -> restore demo board
+        while page.locator("#boardChips [data-del]").count() > 0:
+            page.locator("#boardChips [data-del]").first.click()
+        assert page.locator("#emptyState").is_visible()
+        assert not page.locator("#mainLayout").is_visible()
+        page.locator("#restoreDemo").click()
+        assert page.locator("#mainLayout").is_visible()
+        assert page.locator("#boardChips .chip").count() == 1
+        print("[PASS] Delete all boards -> graceful empty state -> restore demo")
+
+        # 8. Mobile responsive check (zero horizontal overflow)
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        print("[PASS] Mobile 390px viewport responsive check")
+
+        assert not page_errors, f"Runtime JS errors: {page_errors}"
+        browser.close()
+    print("ALL E2E TESTS PASSED (0 runtime errors)")
+
+
+if __name__ == "__main__":
+    run_tests()

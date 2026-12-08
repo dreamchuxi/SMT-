@@ -1,0 +1,17 @@
+﻿Designator,Value,Footprint,Mid X,Mid Y,Layer,Rotation,SMD,Pins
+U1,3.3V LDO,SOT-223,14.00mm,24.00mm,Top,0,Yes,4
+U2,NE555,SOIC-8,29.00mm,23.00mm,Top,0,Yes,8
+D1,40V 1A,SMA,14.00mm,13.00mm,Top,0,Yes,2
+LED1,绿色 LED,0805,42.00mm,26.00mm,Top,0,Yes,2
+LED2,琥珀 LED,0805,42.00mm,20.00mm,Top,0,Yes,2
+R1,10kΩ,0603,21.50mm,27.50mm,Top,0,Yes,2
+R2,10kΩ,0603,21.50mm,23.00mm,Top,0,Yes,2
+R3,10kΩ,0603,21.50mm,18.50mm,Top,0,Yes,2
+R4,1kΩ,0603,36.50mm,26.00mm,Top,0,Yes,2
+R5,1kΩ,0603,36.50mm,20.00mm,Bottom,0,Yes,2
+C1,100nF,0603,14.00mm,18.00mm,Top,0,Yes,2
+C2,100nF,0603,29.00mm,14.50mm,Top,0,Yes,2
+C3,100nF,0603,35.00mm,14.50mm,Top,0,Yes,2
+C4,10uF 16V,CASE-A,21.50mm,12.50mm,Top,0,Yes,2
+J1,2P 电源座,HDR-2P-2.54,6.50mm,18.00mm,Top,90,No,2
+J2,SH1.0 4P,SH1.0-4P,38.00mm,8.00mm,Bottom,0,Yes,4

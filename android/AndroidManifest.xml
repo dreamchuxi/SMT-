@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+[INPUT]: assets/www/index.html 单文件离线焊台页面与 mipmap 图标资源。
+[OUTPUT]: Android 8.0+ (API 26+) 离线 WebView 应用清单。
+[POS]: android/ 的应用配置清单，供 aapt2 打包使用。
+[PROTOCOL]: Update this header on change, then check GEMINI.md
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.smtlocator.app"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:hardwareAccelerated="true"
+        android:allowBackup="true"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

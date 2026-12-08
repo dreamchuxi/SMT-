@@ -1,0 +1,1131 @@
+<!doctype html>
+<!--
+[INPUT]: 由 build_app.py 注入默认板卡 JSON（/*DATA*/）与 svg_renderer.js（/*SVG*/）；运行时读取用户本地导入的 CPL/BOM/Gerber 文件。
+[OUTPUT]: 单文件零依赖离线 PCB 手焊贴片定位工具（支持网页、GitHub Pages、Electron 与 Android WebView）。
+[POS]: src/ 的前端主模板，编译后输出至根目录 index.html。
+[PROTOCOL]: Update this header on change, then check GEMINI.md
+-->
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>点元件看焊位 · SMT 手焊定位工具</title>
+<style>
+:root{font:15px/1.5 "Microsoft YaHei",system-ui,-apple-system,sans-serif;color:#173b3b;background:#f0f3ee;--green:#066653;--rule:#c8d5cd}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #dc920d;outline-offset:2px}
+button:disabled{opacity:.43;cursor:default}
+header{padding:14px clamp(14px,3vw,60px);background:#133e3b;color:#fff;border-bottom:4px solid #e1a63b;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(20px,2vw,30px)}header span{font-size:14px;color:#cce9df}
+.ey{font:700 11px/1.4 Consolas,ui-monospace,monospace;letter-spacing:1px;color:#557466}
+.layout{max-width:1700px;display:grid;grid-template-columns:minmax(290px,.65fr) minmax(410px,1.45fr);gap:14px;margin:14px auto;padding:0 clamp(10px,2vw,36px)}
+.card{background:#fff;border:1px solid var(--rule);border-radius:12px;padding:14px;min-width:0}
+.catalog{display:flex;flex-direction:column;max-height:calc(100vh - 118px);min-height:520px}
+h2{font-size:19px}
+input,select{min-width:0;width:100%;border:1px solid #9eb3a9;border-radius:6px;padding:8px;background:#fff}
+.controls{display:grid;grid-template-columns:minmax(100px,1fr) 98px;gap:6px;margin:8px 0}
+.catalogList{overflow:auto;flex:1;scrollbar-width:thin;padding:2px 4px 4px 1px}
+.row{display:flex;gap:9px;align-items:center;text-align:left;width:100%;background:#fff;border:1px solid #d7e1db;border-radius:8px;padding:8px;margin:4px 0}
+.row:hover{background:#edf6f0}.row[aria-pressed=true]{border:2px solid var(--green);background:#e4f2e8;padding:7px}
+.row svg{width:44px;height:38px;flex:none}.row strong{display:block;font-size:15px;overflow-wrap:anywhere}
+.row small{display:block;color:#52675d;font:12px/1.6 Consolas,"Microsoft YaHei",sans-serif}
+.row .num{margin-left:auto;white-space:nowrap;border-radius:10px;background:#eef2eb;padding:1px 7px;font-size:12px}
+.stageHead,.actions,.faces,.refs{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.stageHead{justify-content:space-between}
+.faceName{background:#164d42;color:#fff;padding:4px 11px;border-radius:20px;font-size:13px;white-space:nowrap}
+.board{position:relative;background:#f7f8f4;border:1px solid var(--rule);border-radius:10px;padding:8px;margin:10px 0}
+.hud{position:absolute;top:14px;right:16px;background:rgba(19,62,59,.86);color:#fff;font-size:12px;padding:3px 10px;border-radius:14px}
+.minimap{position:absolute;top:38px;right:16px;width:84px;background:#fff;border:1px solid var(--rule);border-radius:8px;padding:3px;font-size:10px;line-height:1.3}
+.minimap svg{width:100%;height:64px;display:block}
+.key{font-size:13px;color:#4d635c;line-height:1.6}.key b{color:#bb720c}
+.actions{margin:10px 0}.actions button{border:1px solid #9eb3a9;background:#fff;border-radius:8px;padding:7px 13px}
+.actions .play{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+.infobox{background:#eef4ef;border-left:4px solid var(--green);border-radius:8px;padding:10px 12px;line-height:1.7;font-size:14px}
+.infobox b{font-size:16px}.infoLine{color:#3d544e;font-size:13px}
+.faces{margin:10px 0 4px}.faces button{border:1px solid var(--green);color:var(--green);background:#fff;border-radius:18px;padding:4px 12px;font-size:13px}
+.faces button.active{background:var(--green);color:#fff}
+.refTitle{font-weight:700;font-size:14px;margin:8px 0 4px}
+.refs{gap:6px}.refs button{border:1px solid #c1d1cd;background:#fff;border-radius:6px;padding:3px 10px;font:13px Consolas,monospace}
+.refs button.active{background:#164d42;border-color:#164d42;color:#fff}
+.dim{color:#7b8e87;font-size:12px;line-height:1.7}
+.glow{animation:pulse 1.2s ease-out}@keyframes pulse{from{stroke-dasharray:2 2;opacity:.4}to{stroke-dasharray:0 0;opacity:1}}
+.boardbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:1700px;margin:12px auto 0;padding:0 clamp(10px,2vw,36px)}
+.boardbar .ey{margin-right:2px}
+.chip{border:1px solid var(--rule);background:#fff;border-radius:20px;padding:6px 13px;font-size:13px;display:inline-flex;align-items:center;gap:7px}
+.chip small{color:#7b8e87;font-size:11px}.chip.on{background:var(--green);border-color:var(--green);color:#fff}
+.chip.on small{color:#cfe8df}.chip i{font-style:normal;cursor:pointer;opacity:.6;font-size:15px;line-height:1;padding:2px 4px}
+.chip i:hover{opacity:1;color:#ff8a7a}
+.boardbar .tool{border:1px dashed #8fa89f;background:#fff;border-radius:20px;padding:6px 13px;font-size:13px;color:var(--green);font-weight:700}
+.boardbar .tool:hover{background:#e4f2e8}
+.importNote{max-width:1700px;margin:6px auto 0;padding:0 clamp(10px,2vw,36px);font-size:12px;line-height:1.7;color:#3d544e;white-space:pre-wrap}
+.importNote:empty{display:none}.importNote.ok{color:#0a6b3f}.importNote.err{color:#a5321f}
+.emptyState{max-width:640px;margin:48px auto;text-align:center;background:#fff;border:1px solid var(--rule);border-radius:14px;padding:36px 28px}
+.emptyState h2{font-size:22px;margin-bottom:10px}.emptyState p{color:#52675d;font-size:14px;line-height:1.8;margin-bottom:20px}
+.emptyAct{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.emptyAct button{border:1px solid var(--green);border-radius:8px;padding:9px 20px;font-weight:700;background:#fff;color:var(--green)}
+.emptyAct .primary{background:var(--green);color:#fff}
+dialog{border:0;border-radius:14px;padding:0;max-width:560px;width:min(92vw,560px);box-shadow:0 18px 60px rgba(10,40,36,.35)}
+dialog::backdrop{background:rgba(15,40,37,.45)}
+.dlgBody{padding:22px 24px}.dlgBody h3{font-size:18px;margin-bottom:4px}
+.dlgBody>p{font-size:13px;color:#5b7069;line-height:1.7;margin-bottom:12px}
+.fl{display:grid;grid-template-columns:104px 1fr;gap:8px 10px;align-items:center;font-size:13px;margin:10px 0}
+.fl b{color:#173b3b}.fl input[type=file],.fl input[type=text]{width:100%;border:1px solid #9eb3a9;border-radius:6px;padding:7px;background:#fff;font-size:12px}
+.fl .tip{grid-column:2;color:#7b8e87;font-size:11px;line-height:1.6}
+.dlgAct{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.dlgAct button{border:1px solid var(--green);background:#fff;color:var(--green);border-radius:8px;padding:8px 18px;font-weight:700}
+.dlgAct .go{background:var(--green);color:#fff}
+.impStatus{margin-top:10px;font-size:12px;line-height:1.8;color:#3d544e;white-space:pre-wrap}
+.impStatus.err{color:#a5321f}.impStatus.ok{color:#0a6b3f}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.catalog{max-height:none;min-height:0}.board svg{height:42vh}.row svg{width:38px;height:32px}.minimap{width:66px}.minimap svg{height:48px}h1{font-size:20px}.boardbar{gap:6px}.chip{padding:5px 10px;font-size:12px}}
+</style>
+<header>
+  <div>
+    <div style="font:12px Consolas,ui-monospace,monospace;color:#d9c88c;letter-spacing:1px">SMT SOLDER LOCATOR　/　ASSEMBLY DESK</div>
+    <h1>点元件，看贴片位置</h1>
+  </div>
+  <span>纯离线 PCB 手焊定位　·　导入任意板卡即用</span>
+</header>
+<div class="boardbar" id="boardbar">
+  <span class="ey">板卡</span>
+  <span id="boardChips"></span>
+  <button class="tool" id="addBoard" type="button">＋ 导入新板（PCB / BOM / CPL）</button>
+  <button class="tool" id="libInBtn" type="button">导入板卡库</button>
+  <button class="tool" id="libOut" type="button">导出板卡库</button>
+  <input type="file" id="libIn" accept=".json" hidden>
+</div>
+<div class="importNote" id="importNote" aria-live="polite"></div>
+
+<section class="emptyState" id="emptyState" hidden>
+  <h2>当前还没有板卡</h2>
+  <p>点击下方按钮导入你的 <b>CPL 坐标表 + BOM 表</b>（可选附带 Gerber 复核 ZIP 或 FlyingProbeTesting.json），即可在离线浏览器中点击物料高亮焊盘、查看正背面镜像与方向基准。</p>
+  <div class="emptyAct">
+    <button class="primary" id="emptyImport" type="button">＋ 导入我的第一块板</button>
+    <button id="restoreDemo" type="button">恢复内置示例板</button>
+  </div>
+</section>
+
+<main class="layout" id="mainLayout">
+  <section class="card catalog">
+    <div class="ey">01　/　PICK A PART</div>
+    <h2>点你手上的元器件</h2>
+    <div class="controls">
+      <input id="query" aria-label="搜索物料或位号" placeholder="搜位号、阻容值、型号或料号…">
+      <select id="type" aria-label="器件类别"><option value="">全部类别</option></select>
+    </div>
+    <div class="dim" id="howmany"></div>
+    <div id="cards" class="catalogList"></div>
+  </section>
+  <section class="card stage" id="stage">
+    <div class="stageHead">
+      <div>
+        <div class="ey">02　/　LOCATE ON PCB</div>
+        <h2 id="headline"></h2>
+      </div>
+      <span id="face" class="faceName"></span>
+    </div>
+    <div class="board" id="holder">
+      <div id="mapHost" style="display:contents"></div>
+      <button class="minimap" id="smallMap" title="返回整板"></button>
+      <div class="hud" id="hud"></div>
+    </div>
+    <div class="key">绿色焊盘是所选器件的位置，<b>橙色焊盘</b>是方向基准（1 脚 / 阴极 K / 正极 +）。右上小图标出局部在整板的位置。</div>
+    <div class="actions">
+      <button id="overview" type="button">看整板</button>
+      <button id="prev" type="button">← 上一处</button>
+      <button id="next" type="button">下一处 →</button>
+      <button id="play" class="play" type="button">▶ 逐个演示</button>
+    </div>
+    <div id="targetInfo" class="infobox" aria-live="polite"></div>
+    <div id="faces" class="faces"></div>
+    <p class="refTitle">点位号，放大这一处</p>
+    <div id="refs" class="refs"></div>
+    <div class="dim" id="orientation"></div>
+  </section>
+</main>
+
+<dialog id="impDlg">
+  <div class="dlgBody">
+    <h3>导入一块新板</h3>
+    <p>选择本板的 SMT 定位表与 BOM 表（可选 Gerber 复核 ZIP），全部在本地浏览器解析，不上传任何文件。导入后自动保存在本机存储，可随时用「导出板卡库」备份。</p>
+    <div class="fl"><b>SMT 定位表</b><input type="file" id="fCpl" accept=".xlsx,.csv"><div class="tip">必选。CPL / 坐标表（xlsx/csv）：包含位号、Mid X、Mid Y、层、角度、封装等列。</div></div>
+    <div class="fl"><b>BOM 表</b><input type="file" id="fBom" accept=".xlsx,.csv"><div class="tip">必选。BOM 表（xlsx/csv）：包含位号、型号、参数/值、料号、封装等列。</div></div>
+    <div class="fl"><b>PCB 板文件</b><input type="file" id="fPcb" accept=".zip,.json"><div class="tip">可选。Gerber 复核 ZIP（含 FlyingProbeTesting.json 与丝印/板框/钻孔）或单独的 FlyingProbeTesting.json；未提供时自动按封装生成示意焊盘。</div></div>
+    <div class="fl"><b>板卡名称</b><input type="text" id="bName" placeholder="例如：电源板 V1 / 传感器板"><div class="tip">与已有导入板同名时将覆盖更新。</div></div>
+    <div class="dlgAct"><button id="impCancel" type="button">取消</button><button id="impGo" class="go" type="button">导入并使用</button></div>
+    <div class="impStatus" id="impStatus"></div>
+  </div>
+</dialog>
+
+<script>
+const BAKED = /*DATA*/;
+const LIBKEY = 'smtLocator-boards-v1';
+const HIDDENKEY = 'smtLocator-hidden-v1';
+
+const safeGet = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k) || fallback); } catch { return JSON.parse(fallback); } };
+const safeSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const imp = safeGet(LIBKEY, '{}');
+const hiddenBaked = new Set(safeGet(HIDDENKEY, '[]'));
+const B = {};
+function syncBoards() {
+  for (const k of Object.keys(B)) delete B[k];
+  for (const [k, v] of Object.entries(BAKED)) {
+    if (!hiddenBaked.has(k)) B[k] = v;
+  }
+  Object.assign(B, imp);
+}
+syncBoards();
+
+const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const natural = (a, b) => a.ref.localeCompare(b.ref, 'en', { numeric: true });
+/*SVG*/
+
+const $ = (k) => document.getElementById(k);
+const ns = 'http://www.w3.org/2000/svg';
+const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rank = ['芯片', '光耦', 'MOS 管', '二极管', '指示灯', '电阻', '电容', '电感', '磁珠', '晶振', '保险丝', '开关', '连接器', '驱动座', '测试点', '其他'];
+const rk = (c) => { const i = rank.indexOf(c); return i < 0 ? 99 : i; };
+
+let boardFilter = null;
+let faces = [];
+let groups = new Map();
+let catalog = [];
+let selected = null;
+let face = 0;
+let site = null;
+let playing = null;
+let frame = 0;
+let lastFace = null;
+
+function buildFaces() {
+  const out = [];
+  const ids = boardFilter && B[boardFilter] ? [boardFilter] : Object.keys(B);
+  for (const id of ids) {
+    for (const s of ['T', 'B']) {
+      if (B[id].parts.some((p) => p.side === s)) {
+        out.push([id, s, B[id].name + ' · ' + (s === 'T' ? '正面' : '背面')]);
+      }
+    }
+  }
+  return out;
+}
+
+function rebuild(keepCode) {
+  if (boardFilter && !B[boardFilter]) boardFilter = null;
+  faces = buildFaces();
+  groups = new Map();
+  for (let f = 0; f < faces.length; f++) {
+    const [id, s] = faces[f];
+    for (const p of B[id].parts.filter((item) => item.side === s).sort(natural)) {
+      if (!groups.has(p.code)) groups.set(p.code, { code: p.code, p, sites: [] });
+      groups.get(p.code).sites.push({ f, p });
+    }
+  }
+  catalog = [...groups.values()].sort((a, b) => rk(a.p.cat) - rk(b.p.cat) || natural(a.p, b.p));
+  const g = (keepCode && groups.get(keepCode)) || catalog[0] || null;
+  selected = g;
+  face = g ? g.sites[0].f : 0;
+  site = null;
+  lastFace = null;
+  refreshTypes();
+}
+
+function refreshTypes() {
+  const cur = $('type').value;
+  const extra = [...new Set(catalog.map((g) => g.p.cat))].filter((k) => !rank.includes(k));
+  $('type').innerHTML =
+    '<option value="">全部类别</option>' +
+    rank.concat(extra).filter((k) => catalog.some((g) => g.p.cat === k)).map((k) => '<option value="' + E(k) + '">' + E(k) + '</option>').join('');
+  if ([...$('type').options].some((o) => o.value === cur)) $('type').value = cur;
+}
+
+const textName = (p) => (['电阻', '电容'].includes(p.cat) ? p.value + ' ' + p.cat : p.cat === '连接器' ? p.value || p.model : p.model || p.value);
+const keyNorm = (s) => String(s).toLowerCase().replace(/μ|µ/g, 'u').replace(/ω|ohms?|\s/g, '');
+const same = (a, b) => a && b && a.f === b.f && a.p.ref === b.p.ref;
+
+function thumb(p) {
+  const bb = box(p, 100, 'T');
+  const w = bb[2] - bb[0];
+  const h = bb[3] - bb[1];
+  const pad = Math.max(w, h) * 0.14;
+  return (
+    '<svg aria-hidden="true" viewBox="' +
+    [bb[0] - pad, bb[1] - pad, w + 2 * pad, h + 2 * pad].join(' ') +
+    '"><rect x="' +
+    bb[0] +
+    '" y="' +
+    bb[1] +
+    '" width="' +
+    w +
+    '" height="' +
+    h +
+    '" fill="#e0e8dd" rx=".4"/>' +
+    p.pads
+      .map(
+        (t) =>
+          '<g transform="translate(' +
+          t.x +
+          ' ' +
+          (100 - t.y) +
+          ') rotate(' +
+          -t.angle +
+          ')"><rect x="' +
+          -t.w / 2 +
+          '" y="' +
+          -t.h / 2 +
+          '" width="' +
+          t.w +
+          '" height="' +
+          t.h +
+          '" rx="' +
+          Math.min(t.w, t.h) * 0.15 +
+          '" fill="' +
+          (p.marker && p.key === t.n ? '#bb720c' : '#406c61') +
+          '"/>' +
+          (t.drill ? '<circle r="' + t.drill / 2 + '" fill="white"/>' : '') +
+          '</g>'
+      )
+      .join('') +
+    '</svg>'
+  );
+}
+
+function displayCards() {
+  const q = keyNorm($('query').value);
+  const type = $('type').value;
+  const exact = [...groups.values()].some((g) => g.sites.some((a) => keyNorm(a.p.ref) === q));
+  const vis = catalog.filter(
+    (g) =>
+      (!type || g.p.cat === type) &&
+      (!q ||
+        g.sites.some(({ p }) =>
+          exact ? keyNorm(p.ref) === q : keyNorm([p.ref, p.code, p.value, p.model, p.aliases, p.name, p.cat, p.fp].join(' ')).includes(q)
+        ))
+  );
+  $('howmany').textContent = vis.length + ' 种物料　·　无需输入，直接点击即可定位';
+  $('cards').innerHTML =
+    vis
+      .map(
+        (g) =>
+          '<button class="row" aria-pressed="' +
+          (g === selected) +
+          '" data-code="' +
+          E(g.code) +
+          '">' +
+          thumb(g.p) +
+          '<span><strong>' +
+          E(textName(g.p)) +
+          '</strong><small>' +
+          E(g.code) +
+          ' · ' +
+          E(g.p.name) +
+          '</small></span><span class="num">' +
+          g.sites.length +
+          ' 处</span></button>'
+      )
+      .join('') || '<p class="dim">没有匹配物料。清空关键词或切回全部类别。</p>';
+}
+
+function stop() {
+  if (playing !== null) {
+    clearInterval(playing);
+    playing = null;
+  }
+  $('play').textContent = '▶ 逐个演示';
+}
+
+function applyFace(idx) {
+  face = idx;
+  const sites = selected.sites.filter((s) => s.f === idx);
+  site = sites.length === 1 ? sites[0] : null;
+}
+
+function choose(code) {
+  stop();
+  selected = groups.get(code);
+  if (!selected) return;
+  const q = keyNorm($('query').value);
+  const hit = selected.sites.filter((a) => keyNorm(a.p.ref) === q);
+  applyFace(hit.length ? hit[0].f : selected.sites[0].f);
+  if (hit.length) site = hit[0];
+  displayCards();
+  render();
+  if (matchMedia('(max-width:780px)').matches) {
+    $('stage').scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+  }
+}
+
+function nearestBox(bb, W, H) {
+  const l = Math.max(0, bb[0]);
+  const t = Math.max(0, bb[1]);
+  const r = Math.min(W, bb[2]);
+  const b = Math.min(H, bb[3]);
+  return [l, t, r - l, b - t];
+}
+
+function render(animate = true) {
+  const empty = !faces.length || !selected;
+  $('emptyState').hidden = !empty;
+  $('mainLayout').hidden = empty;
+  $('restoreDemo').hidden = Object.keys(BAKED).length === 0;
+  if (empty) return;
+
+  const [id, s, title] = faces[face];
+  const b = B[id];
+  const sz = b.size;
+  const [W, H] = Array.isArray(sz) ? sz : [sz, sz];
+  const sites = selected.sites.filter((a) => a.f === face);
+  const hi = site ? [site] : sites;
+  const refs = new Set(hi.map((a) => a.p.ref));
+  const old = $('mapHost').firstElementChild;
+  const from = old && lastFace === face ? old.getAttribute('viewBox').split(/\s+/).map(Number) : [-1.2, -1.2, W + 2.4, H + 2.4];
+
+  $('mapHost').innerHTML = svg(id, s, refs, refs, { focus: site?.p.ref, markers: true });
+  const map = $('mapHost').firstElementChild;
+  const to = map.getAttribute('viewBox').split(/\s+/).map(Number);
+  map.style.display = 'block';
+  map.style.width = '100%';
+  map.style.height = matchMedia('(max-width:780px)').matches ? '42vh' : 'clamp(285px,49vh,640px)';
+
+  cancelAnimationFrame(frame);
+  if (animate && !reduced && from.some((x, k) => Math.abs(to[k] - x) > 0.05)) {
+    map.setAttribute('viewBox', from.join(' '));
+    const start = performance.now();
+    function tick(t) {
+      const f = Math.min(1, (t - start) / 550);
+      const a = f * f * (3 - 2 * f);
+      map.setAttribute('viewBox', from.map((x, k) => x + (to[k] - x) * a).join(' '));
+      if (f < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  lastFace = face;
+
+  for (const a of hi) {
+    const [l, t, r, bt] = box(a.p, [W, H], s);
+    const z = document.createElementNS(ns, 'rect');
+    Object.entries({
+      x: l - 0.45,
+      y: t - 0.45,
+      width: r - l + 0.9,
+      height: bt - t + 0.9,
+      rx: 0.55,
+      fill: 'none',
+      stroke: '#bd770b',
+      'stroke-width': Math.min(W, H) < 30 ? 0.14 : 0.32,
+      class: 'glow',
+      'data-target': a.p.ref,
+    }).forEach(([k, v]) => z.setAttribute(k, v));
+    map.appendChild(z);
+  }
+
+  $('smallMap').hidden = !site;
+  if (site) {
+    const hit = box(site.p, [W, H], s);
+    const [x, y, w, h] = nearestBox(to.map((n, k) => (k === 2 ? n + to[0] : k === 3 ? n + to[1] : n)), W, H);
+    $('smallMap').innerHTML =
+      '<svg viewBox="-2 -2 ' +
+      (W + 4) +
+      ' ' +
+      (H + 4) +
+      '"><rect width="' +
+      W +
+      '" height="' +
+      H +
+      '" rx="2" fill="#dce6dc" stroke="#46776b"/>' +
+      (b.holes || [])
+        .map(([hx, hy]) => '<circle cx="' + (s === 'B' ? W - hx : hx) + '" cy="' + (H - hy) + '" r="' + Math.min(1.6, Math.min(W, H) * 0.064) + '" fill="#fff"/>')
+        .join('') +
+      '<rect x="' +
+      x +
+      '" y="' +
+      y +
+      '" width="' +
+      w +
+      '" height="' +
+      h +
+      '" fill="#62b69b" fill-opacity=".4" stroke="#1a6a55"/><circle cx="' +
+      (hit[0] + hit[2]) / 2 +
+      '" cy="' +
+      (hit[1] + hit[3]) / 2 +
+      '" r="' +
+      Math.min(W, H) * 0.026 +
+      '" fill="#b5530d"/></svg>整板位置';
+  }
+
+  $('face').textContent = title;
+  $('headline').textContent = textName(selected.p) + (site ? '　/　' + site.p.ref : '　/　全部匹配');
+  $('hud').textContent = site ? '局部放大 · ' + site.p.ref : '整板 · 亮起 ' + hi.length + ' 处';
+  $('refs').innerHTML = sites
+    .map((a) => '<button data-ref="' + E(a.p.ref) + '" class="' + (same(a, site) ? 'active' : '') + '">' + E(a.p.ref) + '</button>')
+    .join('');
+  $('faces').innerHTML = faces
+    .map(([fid, fs, name], f) => {
+      const n = selected.sites.filter((a) => a.f === f).length;
+      return n ? '<button data-face="' + f + '" class="' + (face === f ? 'active' : '') + '">' + E(name) + ' × ' + n + '</button>' : '';
+    })
+    .join('');
+
+  const p = site?.p || sites[0].p;
+  const mk = p.pads.find((t) => t.n === p.key);
+  $('targetInfo').innerHTML =
+    (site ? '<b>' + E(p.ref) + '</b>　中心 X ' + p.x.toFixed(2) + ' / Y ' + p.y.toFixed(2) + ' mm' : '<b>本面 ' + sites.length + ' 处：</b> ' + sites.map((a) => E(a.p.ref)).join('、')) +
+    '<br><span class="infoLine">' +
+    E(p.code) +
+    ' · ' +
+    E(p.model) +
+    (site && p.marker ? '　|　橙色 ' + E(p.marker) + ' = 焊盘 ' + E(p.key) + (mk && mk.net ? '（' + E(mk.net) + '）' : '') : '') +
+    '<br>' +
+    E(p.note) +
+    '</span>';
+  $('orientation').textContent =
+    (s === 'B' ? '背面已左右镜像。像翻书一样把实板左右翻一次，保持上边不变。' : '正面朝你，安装孔和边缘插座可用于定方向。') +
+    ' 坐标基于正面左下角原点（单位 mm）。';
+  $('play').disabled = selected.sites.length < 2;
+  $('prev').disabled = $('next').disabled = selected.sites.length < 2;
+}
+
+function jump(a) { site = a; face = a.f; render(); }
+function move(delta) {
+  const n = selected.sites.length;
+  const i = selected.sites.findIndex((a) => same(a, site));
+  jump(selected.sites[(i === -1 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n)]);
+}
+
+$('cards').onclick = (e) => { const b = e.target.closest('[data-code]'); if (b) choose(b.dataset.code); };
+$('faces').onclick = (e) => { const b = e.target.closest('[data-face]'); if (b) { stop(); applyFace(+b.dataset.face); render(); } };
+$('refs').onclick = (e) => { const b = e.target.closest('[data-ref]'); if (b) { stop(); jump(selected.sites.find((a) => a.f === face && a.p.ref === b.dataset.ref)); } };
+$('mapHost').onclick = (e) => {
+  const b = e.target.closest('[data-ref]');
+  if (!b) return;
+  const [id] = faces[face];
+  const p = B[id].parts.find((item) => item.ref === b.dataset.ref);
+  if (!p) return;
+  stop();
+  selected = groups.get(p.code);
+  $('query').value = '';
+  $('type').value = '';
+  displayCards();
+  jump(selected.sites.find((a) => a.f === face && a.p.ref === p.ref));
+};
+$('overview').onclick = $('smallMap').onclick = () => { stop(); site = null; render(); };
+$('prev').onclick = () => { stop(); move(-1); };
+$('next').onclick = () => { stop(); move(1); };
+$('play').onclick = () => {
+  if (playing !== null) { stop(); return; }
+  move(1);
+  $('play').textContent = 'Ⅱ 暂停演示';
+  playing = setInterval(() => move(1), 2300);
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+$('query').oninput = $('type').onchange = () => { stop(); displayCards(); };
+
+// ---------- 板卡筛选、备份与恢复 ----------
+function renderChips() {
+  const ids = Object.keys(B);
+  $('boardChips').innerHTML =
+    (ids.length > 1 ? '<button class="chip' + (boardFilter === null ? ' on' : '') + '" data-board="">全部</button>' : '') +
+    ids
+      .map(
+        (id) =>
+          '<button class="chip' +
+          ((boardFilter === id || (ids.length === 1 && boardFilter === null)) ? ' on' : '') +
+          '" data-board="' +
+          E(id) +
+          '">' +
+          E(B[id].name) +
+          '<small>' +
+          B[id].parts.length +
+          ' 位</small><i data-del="' +
+          E(id) +
+          '" title="移除这块板">×</i></button>'
+      )
+      .join('');
+}
+
+function setBoard(fid) {
+  stop();
+  boardFilter = fid || null;
+  const code = selected && selected.code;
+  rebuild(code);
+  renderChips();
+  displayCards();
+  render(false);
+}
+
+$('boardChips').onclick = (e) => {
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    const id = del.dataset.del;
+    if (confirm('移除板卡「' + B[id].name + '」？')) {
+      if (id in BAKED) {
+        hiddenBaked.add(id);
+        safeSet(HIDDENKEY, [...hiddenBaked]);
+      }
+      delete imp[id];
+      safeSet(LIBKEY, imp);
+      syncBoards();
+      setBoard(null);
+    }
+    return;
+  }
+  const c = e.target.closest('[data-board]');
+  if (c) setBoard(c.dataset.board);
+};
+
+$('libOut').onclick = () => {
+  const blob = new Blob([JSON.stringify(B, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'boards.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('libInBtn').onclick = () => $('libIn').click();
+$('libIn').onchange = async () => {
+  const f = $('libIn').files[0];
+  if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    let added = 0;
+    for (const [k, v] of Object.entries(obj)) {
+      if (v && Array.isArray(v.parts) && v.name) {
+        imp[k] = v;
+        hiddenBaked.delete(k);
+        added++;
+      }
+    }
+    if (!added) throw new Error('未识别出有效的板卡条目');
+    safeSet(LIBKEY, imp);
+    safeSet(HIDDENKEY, [...hiddenBaked]);
+    syncBoards();
+    $('importNote').className = 'importNote ok';
+    $('importNote').textContent = '已从「' + f.name + '」载入 ' + added + ' 块板卡。';
+    setBoard(null);
+  } catch (err) {
+    $('importNote').className = 'importNote err';
+    $('importNote').textContent = '导入板卡库失败：' + err.message;
+  } finally {
+    $('libIn').value = '';
+  }
+};
+
+$('restoreDemo').onclick = () => {
+  hiddenBaked.clear();
+  safeSet(HIDDENKEY, []);
+  syncBoards();
+  setBoard(null);
+};
+
+// ---------- 解析器：ZIP / XLSX / CSV / Gerber ----------
+const dec = () => new TextDecoder('utf-8');
+async function inflateRaw(u8) {
+  const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function unzip(buf) {
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  let eo = -1;
+  for (let i = u8.length - 22; i >= 0; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break; }
+  }
+  if (eo < 0) throw new Error('不是有效的 zip 文件');
+  const count = dv.getUint16(eo + 10, true);
+  let p = dv.getUint32(eo + 16, true);
+  const out = new Map();
+  for (let k = 0; k < count; k++) {
+    const nl = dv.getUint16(p + 28, true);
+    const el = dv.getUint16(p + 30, true);
+    const cl = dv.getUint16(p + 32, true);
+    const name = dec().decode(u8.subarray(p + 46, p + 46 + nl));
+    const lho = dv.getUint32(p + 42, true);
+    const method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const ln = dv.getUint16(lho + 26, true);
+    const le = dv.getUint16(lho + 28, true);
+    const start = lho + 30 + ln + le;
+    out.set(name.toLowerCase(), method === 0 ? u8.subarray(start, start + csize) : await inflateRaw(u8.subarray(start, start + csize)));
+    p += 46 + nl + el + cl;
+  }
+  return out;
+}
+
+function parseCsv(text) {
+  const s = text.replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQ = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQ) {
+      if (ch === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else cell += ch;
+    } else if (ch === '"') {
+      inQ = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && s[i + 1] === '\n') i++;
+      row.push(cell.trim());
+      if (row.some((c) => c !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell !== '' || row.length) {
+    row.push(cell.trim());
+    if (row.some((c) => c !== '')) rows.push(row);
+  }
+  return rows;
+}
+
+function colIdx(s) {
+  let n = 0;
+  for (const ch of s.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64;
+  return n - 1;
+}
+async function xlsxRows(buf) {
+  const z = await unzip(buf);
+  const str = (n) => (z.has(n) ? dec().decode(z.get(n)) : '');
+  const ss = new DOMParser().parseFromString(str('xl/sharedstrings.xml') || '<x/>', 'application/xml');
+  const shared = [...ss.querySelectorAll('si')].map((si) => [...si.querySelectorAll('t')].map((t) => t.textContent).join(''));
+  const sn = [...z.keys()].find((n) => n === 'xl/worksheets/sheet1.xml') || [...z.keys()].find((n) => n.startsWith('xl/worksheets/'));
+  if (!sn) throw new Error('xlsx 里找不到工作表');
+  const sd = new DOMParser().parseFromString(str(sn), 'application/xml');
+  return [...sd.querySelectorAll('row')].map((r) => {
+    const cells = {};
+    for (const c of r.querySelectorAll('c')) {
+      const ref = c.getAttribute('r') || '';
+      const col = colIdx(ref);
+      const t = c.getAttribute('t');
+      let v = c.querySelector('v')?.textContent ?? '';
+      if (t === 's') v = shared[+v] ?? v;
+      else if (t === 'inlineStr') v = [...c.querySelectorAll('t')].map((el) => el.textContent).join('');
+      cells[col] = v;
+    }
+    const arr = [];
+    for (const k of Object.keys(cells)) arr[+k] = cells[k];
+    return arr;
+  });
+}
+async function readTable(file) {
+  if (/\.csv$/i.test(file.name)) return parseCsv(await file.text());
+  return xlsxRows(await file.arrayBuffer());
+}
+
+function silkParse(data) {
+  const m0 = data.match(/%FSLAX(\d)(\d)Y(\d)(\d)\*%/);
+  const div = Math.pow(10, m0 ? +m0[2] : 5);
+  const d = [];
+  const out = [];
+  const ap = {};
+  let mode = null;
+  let width = 0.15;
+  let prev = null;
+  let region = false;
+  const warn = [];
+  const flush = () => {
+    if (d.length) {
+      out.push(
+        '<path ' +
+          (region ? 'fill="currentColor" stroke="none" fill-rule="evenodd"' : 'fill="none" stroke="currentColor" stroke-width="' + width + '"') +
+          ' d="' +
+          d.join(' ') +
+          '"/>'
+      );
+      d.length = 0;
+    }
+  };
+  for (const raw of data.split(/\r?\n/)) {
+    const t = raw.trim();
+    let m;
+    if ((m = t.match(/^%ADD(\d+)[CRO],([\d.]+)/))) ap[+m[1]] = +m[2];
+    else if ((m = t.match(/^(?:G54)?D(\d+)\*$/))) { flush(); width = ap[+m[1]] ?? width; }
+    else if (t === 'G36*') { flush(); region = true; }
+    else if (t === 'G37*') { flush(); region = false; }
+    else if ((m = t.match(/^G0([123])X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([123])\*$/))) {
+      mode = m[1];
+      const x = +m[2] / div;
+      const y = +m[3] / div;
+      const op = m[6];
+      if (op === '2') d.push('M' + x + ' ' + y);
+      else if (op === '3') { flush(); out.push('<circle cx="' + x + '" cy="' + y + '" r="' + width / 2 + '" fill="currentColor"/>'); }
+      else if (mode === '1') d.push('L' + x + ' ' + y);
+      else if (prev) {
+        const i = +(m[4] ?? 0) / div;
+        const j = +(m[5] ?? 0) / div;
+        const cx = prev[0] + i;
+        const cy = prev[1] + j;
+        const r = Math.hypot(i, j);
+        const start = Math.atan2(-j, -i);
+        const end = Math.atan2(y - cy, x - cx);
+        const delta = (((mode === '3' ? end - start : start - end) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        if (Math.hypot(x - prev[0], y - prev[1]) < 1e-5) {
+          d.push('A' + r + ' ' + r + ' 0 0 ' + (mode === '3' ? 1 : 0) + ' ' + (2 * cx - x) + ' ' + (2 * cy - y));
+        }
+        d.push('A' + r + ' ' + r + ' 0 ' + (delta > Math.PI ? 1 : 0) + ' ' + (mode === '3' ? 1 : 0) + ' ' + x + ' ' + y);
+      }
+      prev = [x, y];
+    } else if (t && !/^(G04|%FS|%MO|%LP|%TF|%TA|%TD|G75|M02)/.test(t)) {
+      warn.push(t.slice(0, 40));
+    }
+  }
+  flush();
+  return { svg: out.join(''), warn };
+}
+
+const mmNum = (v) => {
+  const s = String(v).trim().replace(/,/g, '');
+  if (/mil$/i.test(s)) return parseFloat(s) * 0.0254;
+  return parseFloat(s) || 0;
+};
+
+async function readPcb(file) {
+  let z = null;
+  if (/\.zip$/i.test(file.name)) {
+    z = await unzip(await file.arrayBuffer());
+  } else {
+    const j = JSON.parse(await file.text());
+    return { fp: j, silk: { T: '', B: '' }, holes: [], size: null };
+  }
+  const pick = (re) => {
+    for (const n of z.keys()) if (re.test(n)) return dec().decode(z.get(n));
+    return '';
+  };
+  const fpt = pick(/flyingprobetesting\.json$/i);
+  if (!fpt) throw new Error('zip 里没有 FlyingProbeTesting.json；请使用含飞针数据的 Gerber 复核包');
+  const silk = {
+    T: silkParse(pick(/topsilk|\.gto$/i) || 'G04 none*').svg,
+    B: silkParse(pick(/bottomsilk|\.gbo$/i) || 'G04 none*').svg,
+  };
+  const drl = pick(/npth[^/]*\.drl$/i) || pick(/drill|\.drl$/i);
+  const holes = [...drl.matchAll(/X([\d.]+)Y([\d.]+)/g)].map((m) => [parseFloat(m[1]), parseFloat(m[2])]);
+  const otl = pick(/outline|\.gko$/i);
+  let size = null;
+  if (otl) {
+    const m0 = otl.match(/%FSLAX(\d)(\d)Y(\d)(\d)\*%/);
+    const dv = Math.pow(10, m0 ? +m0[2] : 5);
+    let mx = 0;
+    let my = 0;
+    for (const mm of otl.matchAll(/X(-?\d+)Y(-?\d+)/g)) {
+      mx = Math.max(mx, +mm[1] / dv);
+      my = Math.max(my, +mm[2] / dv);
+    }
+    if (mx > 0 && my > 0) size = [Math.ceil(mx * 2) / 2, Math.ceil(my * 2) / 2];
+  }
+  return { fp: JSON.parse(fpt), silk, holes, size };
+}
+
+// ---------- BOM / CPL 列映射与建板 ----------
+const REF_RE = /^[A-Za-z][A-Za-z0-9_-]*\d+[A-Za-z]?$/;
+function headerRow(rows, tests) {
+  for (let i = 0; i < Math.min(rows.length, 12); i++) {
+    const r = rows[i].map((x) => String(x || ''));
+    if (tests.every((t) => r.some((h) => t.test(h)))) return { i, head: r };
+  }
+  throw new Error('表头识别失败：需要位号列（Designator / 位号）等标准列名');
+}
+function pickCol(head, pats, exclude) {
+  for (const re of pats) {
+    const k = head.findIndex((h) => re.test(h) && (!exclude || !exclude.test(h)));
+    if (k >= 0) return k;
+  }
+  return -1;
+}
+function pickCol2(head, pats, exclude) {
+  const k = pickCol(head, pats, exclude);
+  return k >= 0 ? k : pickCol(head, exclude ? [exclude] : pats);
+}
+function mapBom(rows) {
+  const { i, head } = headerRow(rows, [/designator|位号|ref(erence)?/i]);
+  const cRef = pickCol(head, [/designator|位号|ref/i]);
+  const cModel = pickCol(head, [/manufacturer\s*part|mpn|型号|part\s*number/i]);
+  const cVal = pickCol(head, [/^value$|参数|规格|comment/i]);
+  const cCode = pickCol(head, [/supplier\s*part|lcsc|立创|货号|编号/i]);
+  const cName = pickCol(head, [/description|名称|描述|name/i]);
+  const cFp = pickCol2(head, [/footprint|封装/i], /device/i);
+  const out = new Map();
+  for (const r of rows.slice(i + 1)) {
+    const refs = String(r[cRef] ?? '').split(/[,，;；\s]+/).filter((s) => REF_RE.test(s));
+    for (const ref of refs) {
+      out.set(ref, {
+        model: String(r[cModel] ?? '').trim(),
+        value: String(r[cVal] ?? '').trim(),
+        code: String(r[cCode] ?? '').trim(),
+        name: String(r[cName] ?? '').trim(),
+        fp: String(r[cFp] ?? '').trim(),
+      });
+    }
+  }
+  if (!out.size) throw new Error('BOM 表里没有识别出位号');
+  return out;
+}
+function mapCpl(rows) {
+  const { i, head } = headerRow(rows, [/designator|位号|ref/i]);
+  const cRef = pickCol(head, [/designator|位号|ref/i]);
+  const cX = pickCol(head, [/mid\s*x|^x$|中心\s*x|pos\s*x/i]);
+  const cY = pickCol(head, [/mid\s*y|^y$|中心\s*y|pos\s*y/i]);
+  const cSide = pickCol(head, [/layer|side|面|层/i]);
+  const cRot = pickCol(head, [/rotat|角度|旋转/i]);
+  const cSmd = pickCol(head, [/^smd$|type|工艺/i]);
+  const cFp = pickCol(head, [/footprint|封装|package|device/i]);
+  const cVal = pickCol(head, [/^value$|参数|规格|comment/i]);
+  const cPins = pickCol(head, [/pins|脚数/i]);
+  if (cX < 0 || cY < 0) throw new Error('SMT 定位表里找不到 Mid X / Mid Y 列');
+  const out = new Map();
+  for (const r of rows.slice(i + 1)) {
+    const ref = String(r[cRef] ?? '').trim();
+    if (!REF_RE.test(ref)) continue;
+    const side = /^(b|bot|bottom|底|背)/i.test(String(r[cSide] ?? 'T').trim()) ? 'B' : 'T';
+    out.set(ref, {
+      x: mmNum(r[cX]),
+      y: mmNum(r[cY]),
+      side,
+      rot: parseFloat(r[cRot]) || 0,
+      smd: !/^n/i.test(String(r[cSmd] ?? 'Yes')),
+      fp: typeof r[cFp] === 'string' ? r[cFp].trim() : '',
+      value: typeof r[cVal] === 'string' ? r[cVal].trim() : '',
+      pins: parseInt(r[cPins], 10) || 0,
+    });
+  }
+  if (!out.size) throw new Error('SMT 定位表里没有识别出位号');
+  return out;
+}
+
+const CAT_MAP = {
+  C: '电容', R: '电阻', J: '连接器', CN: '连接器', P: '连接器', H: '连接器',
+  DRV: '驱动座', D: '二极管', LED: '指示灯', F: '保险丝', L: '电感', FB: '磁珠',
+  Y: '晶振', X: '晶振', Q: 'MOS 管', U: '芯片', IC: '芯片', OK: '光耦',
+  SW: '开关', TP: '测试点',
+};
+const catOf = (ref) => CAT_MAP[String(ref).match(/^[A-Z]+/i)?.[0].toUpperCase()] || '其他';
+
+function polarity(ref, fp) {
+  const pre = (String(ref).match(/^[A-Z]+/i)?.[0] || '').toUpperCase();
+  if (pre === 'LED' || pre === 'D') return { marker: 'K', key: '2' };
+  if (['U', 'IC', 'Q', 'J', 'CN', 'DRV', 'OK'].includes(pre)) return { marker: '1', key: '1' };
+  if (pre === 'C' && /A$|CASE|CA|TANT|电解|POL/i.test(fp || '')) return { marker: '+', key: '1' };
+  return { marker: '', key: '1' };
+}
+
+function synthPads(ref, fp, x, y, rot, pins) {
+  const f = String(fp || '').toUpperCase();
+  const A = (rot * Math.PI) / 180;
+  const co = Math.cos(A);
+  const si = Math.sin(A);
+  const put = (dx, dy, w, h, n) => ({
+    n: String(n),
+    x: +(x + dx * co - dy * si).toFixed(4),
+    y: +(y + dx * si + dy * co).toFixed(4),
+    net: '',
+    w,
+    h,
+    shape: 'R',
+    angle: rot,
+    drill: 0,
+    dip: false,
+  });
+  const chip = f.match(/(0201|0402|0603|0805|1206|1210|1812|2512)/);
+  if (chip) {
+    const sp = {
+      '0201': [0.3, 0.3, 0.25], '0402': [0.55, 0.5, 0.5], '0603': [0.8, 0.85, 0.8],
+      '0805': [1.1, 1.15, 1.1], '1206': [1.6, 1.6, 1.7], '1210': [1.7, 2.3, 1.7],
+      '1812': [2.0, 2.2, 2.2], '2512': [3.0, 2.6, 3.2],
+    }[chip[1]];
+    return [put(-sp[2] / 2, 0, sp[0], sp[1], 1), put(sp[2] / 2, 0, sp[0], sp[1], 2)];
+  }
+  if (/SMA|SMB|SOD-?123|CASE-?A/.test(f)) return [put(-1.8, 0, 1.5, 1.5, 1), put(1.8, 0, 1.5, 1.5, 2)];
+  if (/SOT-?223/.test(f)) return [put(-2.3, -3.1, 1.1, 1.7, 1), put(0, -3.1, 1.1, 1.7, 2), put(2.3, -3.1, 1.1, 1.7, 3), put(0, 3.1, 3.2, 1.7, 4)];
+  if (/SOIC-?8|SOP-?8/.test(f) || pins === 8) {
+    return [
+      put(-2.7, 1.9, 1.5, 0.6, 1), put(-2.7, 0.63, 1.5, 0.6, 2), put(-2.7, -0.63, 1.5, 0.6, 3), put(-2.7, -1.9, 1.5, 0.6, 4),
+      put(2.7, -1.9, 1.5, 0.6, 5), put(2.7, -0.63, 1.5, 0.6, 6), put(2.7, 0.63, 1.5, 0.6, 7), put(2.7, 1.9, 1.5, 0.6, 8),
+    ];
+  }
+  if (pins === 3 || /SOT-?23/.test(f)) return [put(-0.95, -1.1, 0.9, 1, 1), put(0.95, -1.1, 0.9, 1, 2), put(0, 1.1, 0.9, 1, 3)];
+  return [put(0, 0, 1.2, 1.2, 1)];
+}
+
+function noteOf(ref, cat, fp) {
+  const pre = (String(ref).match(/^[A-Z]+/i)?.[0] || '').toUpperCase();
+  if (['R', 'C', 'L', 'FB', 'F', 'Y', 'X'].includes(pre)) {
+    if (pre === 'C' && /A$|CASE|CA|TANT|电解|POL/i.test(fp || '')) return '有极性电容：正极标记对 1 脚，负极条纹对 2 脚。';
+    return '无正负极。按封装和数值配料。';
+  }
+  if (pre === 'LED') return 'A 在 1 脚；K 在 2 脚。按实际 LED 的阴极标记辨向。';
+  if (pre === 'D') return '带色环或白边的一端是阴极 K，对图中橙色 2 脚；1 脚为 A。';
+  if (['J', 'CN', 'P', 'H'].includes(pre)) return '连接器先核对 1 脚与插口朝向，再焊固定片。';
+  return '器件 1 脚对图中橙色标记；按实际封装的圆点、缺口或引脚图辨向。';
+}
+
+function buildBoard(name, bom, cpl, fpData, silk, holes, boardSize) {
+  const padsByRef = {};
+  if (fpData) {
+    if (fpData.lengthUnit && fpData.lengthUnit !== 'mil') throw new Error('飞针文件单位不是 mil，暂不支持');
+    for (const a of fpData.pins?.rows || []) {
+      const s = String(a[1]);
+      const cut = s.lastIndexOf('_');
+      if (cut < 0) continue;
+      const ref = s.slice(0, cut);
+      const num = s.slice(cut + 1);
+      (padsByRef[ref] ??= []).push({
+        n: num,
+        x: Math.round(a[2] * 0.0254 * 1e5) / 1e5,
+        y: Math.round(a[3] * 0.0254 * 1e5) / 1e5,
+        net: a[6] || '',
+        w: Math.round(a[9] * 0.0254 * 1e5) / 1e5,
+        h: Math.round(a[10] * 0.0254 * 1e5) / 1e5,
+        shape: a[8] || 'R',
+        angle: a[13] || 0,
+        drill: Math.round(a[11] * 0.0254 * 1e5) / 1e5,
+        dip: a[5] === 'DIP',
+      });
+    }
+  }
+  const dedup = (arr) => {
+    const s = new Set();
+    return arr.filter((p) => {
+      const k = p.n + '|' + p.x + '|' + p.y;
+      if (s.has(k)) return false;
+      s.add(k);
+      return true;
+    });
+  };
+  const warn = [];
+  const parts = [];
+  let maxX = 0;
+  let maxY = 0;
+  for (const [ref, c] of cpl) {
+    const b = bom.get(ref);
+    if (!b) warn.push('BOM 表缺 ' + ref + '，按定位表显示');
+    const model = b?.model || c.value || '';
+    const value = b?.value || c.value || '';
+    const code = b?.code || '';
+    const fp = b?.fp || c.fp || '';
+    const pads = padsByRef[ref] ? dedup(padsByRef[ref]) : synthPads(ref, fp, c.x, c.y, c.rot, c.pins);
+    const pol = polarity(ref, fp);
+    const cat = catOf(ref);
+    parts.push({
+      ref, cat, model,
+      aliases: [c.value, code].filter(Boolean).join(' / '),
+      value: value || model,
+      code: code || ref,
+      name: b?.name || (cat + ' ' + fp).trim(),
+      fp, x: c.x, y: c.y, side: c.side, rot: c.rot, smd: c.smd,
+      pads, marker: pol.marker, key: pol.key, note: noteOf(ref, cat, fp), optional: false,
+    });
+    maxX = Math.max(maxX, c.x);
+    maxY = Math.max(maxY, c.y);
+    for (const p of pads) {
+      maxX = Math.max(maxX, p.x + p.w / 2, p.x);
+      maxY = Math.max(maxY, p.y + p.h / 2, p.y);
+    }
+  }
+  for (const [x, y] of holes) {
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  if (fpData) {
+    for (const r of fpData.components?.rows || []) {
+      const ref = String(r[1]);
+      const c = cpl.get(ref);
+      if (!c) { warn.push('定位表缺 ' + ref); continue; }
+      const dx = Math.abs(r[3] * 0.0254 - c.x);
+      const dy = Math.abs(r[4] * 0.0254 - c.y);
+      if (Math.hypot(dx, dy) > 0.05) warn.push(ref + ' 定位表与板文件中心差 ' + Math.hypot(dx, dy).toFixed(2) + ' mm，请核对原点');
+      if (c.side !== (r[2] === 'B' ? 'B' : 'T')) warn.push(ref + ' 面别不一致');
+    }
+  }
+  for (const ref of bom.keys()) if (!cpl.has(ref)) warn.push('定位表缺 ' + ref + '（BOM 里有）');
+  if (!parts.length) throw new Error('没有可用位号');
+  let W;
+  let H;
+  if (boardSize) {
+    [W, H] = boardSize;
+  } else {
+    W = Math.ceil((maxX + 0.5) * 2) / 2;
+    H = Math.ceil((maxY + 0.5) * 2) / 2;
+    warn.push('无板框层（GKO），板框按器件外推 ' + W + ' × ' + H + ' mm；背面镜像坐标以实际板框为准');
+  }
+  return {
+    board: { name, size: [W, H], holes, parts, silk },
+    warn,
+    nRefs: parts.length,
+    nPads: parts.reduce((s, p) => s + p.pads.length, 0),
+    synthetic: !fpData,
+  };
+}
+
+// ---------- 导入弹窗交互 ----------
+const dlg = $('impDlg');
+const openImport = () => {
+  $('impStatus').textContent = '';
+  $('impStatus').className = 'impStatus';
+  dlg.showModal();
+};
+$('addBoard').onclick = openImport;
+$('emptyImport').onclick = openImport;
+$('impCancel').onclick = () => dlg.close();
+$('impGo').onclick = async () => {
+  const st = $('impStatus');
+  st.className = 'impStatus';
+  $('importNote').className = 'importNote';
+  $('importNote').textContent = '';
+  try {
+    const cplF = $('fCpl').files[0];
+    const bomF = $('fBom').files[0];
+    const pcbF = $('fPcb').files[0];
+    if (!cplF || !bomF) {
+      st.className = 'impStatus err';
+      st.textContent = 'SMT 定位表和 BOM 表都要选。';
+      return;
+    }
+    const name = $('bName').value.trim() || cplF.name.replace(/\.[^.]+$/, '');
+    st.textContent = '解析中…';
+    const cpl = mapCpl(await readTable(cplF));
+    const bom = mapBom(await readTable(bomF));
+    let fp = null;
+    let silk = { T: '', B: '' };
+    let holes = [];
+    let boardSize = null;
+    if (pcbF) {
+      const r = await readPcb(pcbF);
+      fp = r.fp;
+      silk = r.silk;
+      holes = r.holes;
+      boardSize = r.size;
+    }
+    const { board, warn, nRefs, nPads, synthetic } = buildBoard(name, bom, cpl, fp, silk, holes, boardSize);
+    const exist = Object.keys(imp).find((id) => imp[id].name === name);
+    const id = exist || 'u' + Date.now().toString(36);
+    imp[id] = board;
+    safeSet(LIBKEY, imp);
+    syncBoards();
+    const msg =
+      '已导入「' + name + '」：' + nRefs + ' 个位号 · ' + nPads + ' 个焊盘' +
+      (synthetic ? '（示意焊盘，无 PCB 板文件）' : '（真实焊盘来自板文件）') +
+      ' · 板框 ' + board.size[0] + ' × ' + board.size[1] + ' mm' +
+      (warn.length ? '\n提示：' + warn.slice(0, 6).join('；') + (warn.length > 6 ? ' 等 ' + warn.length + ' 条' : '') : '');
+    st.className = 'impStatus ok';
+    st.textContent = msg;
+    $('importNote').className = 'importNote ok';
+    $('importNote').textContent = msg;
+    setBoard(id);
+    for (const f of ['fCpl', 'fBom', 'fPcb']) $(f).value = '';
+    if (dlg.open) dlg.close();
+  } catch (err) {
+    st.className = 'impStatus err';
+    st.textContent = '导入失败：' + err.message;
+    $('importNote').className = 'importNote err';
+    $('importNote').textContent = '导入失败：' + err.message;
+  }
+};
+
+rebuild();
+renderChips();
+displayCards();
+render(false);
+</script></html>

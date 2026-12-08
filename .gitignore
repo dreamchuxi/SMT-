@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Electron build artifacts
+node_modules/
+dist/
+out/
+
+# Android build artifacts & signing keys
+android/build/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.idsig
+
+# Large release archives (upload to GitHub Releases instead)
+release/
+*-win-x64.zip
+*.exe
+
+# Local exported user board libraries
+boards.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
