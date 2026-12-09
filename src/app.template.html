@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-[INPUT]: 由 build_app.py 注入默认板卡 JSON（/*DATA*/）与 svg_renderer.js（/*SVG*/）；运行时读取用户本地导入的 CPL/BOM/Gerber 文件。
+[INPUT]: 由 build_app.py 注入默认板卡 JSON（/*DATA*/）与 svg_renderer.js（/*SVG*/）；运行时读取用户本地导入的 CPL/BOM/Gerber 文件（含 KiCad 原生定位 CSV）。
 [OUTPUT]: 单文件零依赖离线 PCB 手焊贴片定位工具（支持网页、GitHub Pages、Electron 与 Android WebView）。
 [POS]: src/ 的前端主模板，编译后输出至根目录 index.html。
 [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -869,10 +869,10 @@ function mapCpl(rows) {
   const cX = pickCol(head, [/mid\s*x|^x$|中心\s*x|pos\s*x/i]);
   const cY = pickCol(head, [/mid\s*y|^y$|中心\s*y|pos\s*y/i]);
   const cSide = pickCol(head, [/layer|side|面|层/i]);
-  const cRot = pickCol(head, [/rotat|角度|旋转/i]);
+  const cRot = pickCol(head, [/rotat|角度|旋转/i, /^rot$/i]);
   const cSmd = pickCol(head, [/^smd$|type|工艺/i]);
   const cFp = pickCol(head, [/footprint|封装|package|device/i]);
-  const cVal = pickCol(head, [/^value$|参数|规格|comment/i]);
+  const cVal = pickCol(head, [/^value$|参数|规格|comment/i, /^val$/i]);
   const cPins = pickCol(head, [/pins|脚数/i]);
   if (cX < 0 || cY < 0) throw new Error('SMT 定位表里找不到 Mid X / Mid Y 列');
   const out = new Map();

@@ -1,18 +1,35 @@
 """
 [INPUT]: 根目录 index.html、examples/demo-board/ 示例文件与本地 Chromium/Edge 浏览器。
-[OUTPUT]: 全链路离线交互断言（点击、镜像、放大、演示、三件套导入、降级导入、删除与空态恢复）。
+[OUTPUT]: 全链路离线交互断言（点击、镜像、放大、演示、三件套导入、降级导入、KiCad 坐标角度、删除与空态恢复）。
 [POS]: tests/ 的主端到端验证脚本，不产生持久化脏文件。
 [PROTOCOL]: Update this header on change, then check GEMINI.md
 """
 from __future__ import annotations
 
 import os
+import runpy
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 INDEX_HTML = REPO_ROOT / "index.html"
 DEMO_DIR = REPO_ROOT / "examples" / "demo-board"
+
+KICAD_CPL = b"Ref,Val,Package,PosX,PosY,Rot,Side\nD901,1N4148,SOD-123,10.4,12.2,90,bottom\n"
+KICAD_BOM = b"Designator,Footprint\nD901,SOD-123\n"
+
+
+def verify_kicad_cli() -> None:
+    load_board = runpy.run_path(str(REPO_ROOT / "src" / "build_app.py"))["load_board_from_files"]
+    with TemporaryDirectory() as tmp:
+        cpl, bom = Path(tmp) / "kicad-pos.csv", Path(tmp) / "bom.csv"
+        cpl.write_bytes(KICAD_CPL)
+        bom.write_bytes(KICAD_BOM)
+        part, = load_board("KiCad", cpl, bom)["parts"]
+    assert part["rot"] == part["pads"][0]["angle"] == 90, part
+    assert (part["value"], part["side"], part["x"], part["y"]) == ("1N4148", "B", 10.4, 12.2), part
+    print("[PASS] KiCad native CSV fields in Python CLI")
 
 
 def launch_browser(p):
@@ -100,7 +117,24 @@ def run_tests() -> None:
         assert "16 个位号" in note2 and "示意焊盘" in note2, note2
         print("[PASS] 2-file degraded import (synthetic pads)")
 
-        # 7. Delete all boards -> clean empty state -> restore demo board
+        # 7. KiCad native headers: 90° must reach both synthetic pad centers and rendered angles.
+        page.locator("#addBoard").click()
+        page.locator("#fCpl").set_input_files({"name": "kicad-pos.csv", "mimeType": "text/csv", "buffer": KICAD_CPL})
+        page.locator("#fBom").set_input_files({"name": "bom.csv", "mimeType": "text/csv", "buffer": KICAD_BOM})
+        page.locator("#bName").fill("KiCad 背面定位测试")
+        page.locator("#impGo").click()
+        page.wait_for_selector("#importNote.ok", timeout=30000)
+        assert "示意焊盘" in page.locator("#importNote").inner_text()
+        assert "背面" in page.locator("#face").inner_text()
+        part = page.locator('#mapHost g[data-ref="D901"]')
+        transforms = part.locator(":scope > g[transform]").evaluate_all(
+            "(els) => els.map((e) => e.getAttribute('transform'))"
+        )
+        assert transforms == ["translate(10.4 10.4) rotate(90)", "translate(10.4 14) rotate(90)"], transforms
+        assert part.locator("title").text_content() == "D901 · 1N4148"
+        print("[PASS] KiCad native CSV: bottom part, vertical pad centers, 90° rotation and value")
+
+        # 8. Delete all boards -> clean empty state -> restore demo board
         while page.locator("#boardChips [data-del]").count() > 0:
             page.locator("#boardChips [data-del]").first.click()
         assert page.locator("#emptyState").is_visible()
@@ -110,7 +144,7 @@ def run_tests() -> None:
         assert page.locator("#boardChips .chip").count() == 1
         print("[PASS] Delete all boards -> graceful empty state -> restore demo")
 
-        # 8. Mobile responsive check (zero horizontal overflow)
+        # 9. Mobile responsive check (zero horizontal overflow)
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         print("[PASS] Mobile 390px viewport responsive check")
@@ -122,3 +156,4 @@ def run_tests() -> None:
 
 if __name__ == "__main__":
     run_tests()
+    verify_kicad_cli()

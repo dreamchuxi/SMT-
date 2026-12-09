@@ -1,5 +1,5 @@
 """
-[INPUT]: 依赖 src/app.template.html、src/svg_renderer.js，以及板卡 JSON 或用户指定的 CPL/BOM/Gerber 文件。
+[INPUT]: 依赖 src/app.template.html、src/svg_renderer.js，以及板卡 JSON 或用户指定的 CPL/BOM/Gerber 文件（含 KiCad 原生定位 CSV）。
 [OUTPUT]: 生成单文件离线 HTML 应用（默认输出至仓库根目录 index.html）；暴露 parse_gerber_silk 供示例脚本复用。
 [POS]: src/ 的通用离线构建器 CLI，不含任何硬编码私有硬件路径。
 [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -183,10 +183,10 @@ def load_board_from_files(name: str, cpl_path: Path, bom_path: Path, pcb_path: P
     c_x = _pick_col(c_head, [r"mid\s*x|^x$|中心\s*x|pos\s*x"])
     c_y = _pick_col(c_head, [r"mid\s*y|^y$|中心\s*y|pos\s*y"])
     c_side = _pick_col(c_head, [r"layer|side|面|层"])
-    c_rot = _pick_col(c_head, [r"rotat|角度|旋转"])
+    c_rot = _pick_col(c_head, [r"rotat|角度|旋转", r"^rot$"])
     c_smd = _pick_col(c_head, [r"^smd$|type|工艺"])
     c_fp = _pick_col(c_head, [r"footprint|封装|package"])
-    c_val = _pick_col(c_head, [r"^value$|参数|规格|comment"])
+    c_val = _pick_col(c_head, [r"^value$|参数|规格|comment", r"^val$"])
 
     cat_map = {"C": "电容", "R": "电阻", "J": "连接器", "DRV": "驱动座", "D": "二极管", "LED": "指示灯", "F": "保险丝", "L": "电感", "Y": "晶振", "Q": "MOS 管", "U": "芯片", "OK": "光耦"}
     parts = []
