@@ -1,79 +1,57 @@
 # 点元件看焊位 · SMT Solder Locator
 
-> **纯离线、零依赖的 PCB 手焊贴片定位工具** — 点一下手上的元器件，立刻在电路板上高亮全部焊盘与极性方向，支持网页直开、Windows 绿色版与 Android 离线 APK。
->
-> *A zero-dependency, 100% offline interactive PCB hand-soldering locator for Web, Windows, and Android. Import any CPL + BOM (+ optional Gerber/FlyingProbe ZIP) directly in the browser.*
+**手焊 PCB 时，不用在 BOM、坐标表和板子之间来回找。** 点选一个物料，工具会在板图上高亮它对应的元件位号和焊盘。再点一个位号，就能放大看位置；焊背面时，板图会自动左右翻转。
+
+适合手焊样板、小批量装配和返修时核对位置。网页端不用安装，导入的板卡文件在本机解析，不会上传。
+
+*An offline PCB assembly helper. Pick a part from your BOM to locate its footprints, zoom to individual references, and view the mirrored back side.*
+
+[在线试用 Demo-555](https://dreamchuxi.github.io/SMT-/) · [下载 Windows / Android 版](https://github.com/dreamchuxi/SMT-/releases/latest) · [安装说明](docs/INSTALL.md)
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-066653.svg)
-![Offline](https://img.shields.io/badge/Mode-100%25%20Offline-133e3b.svg)
 ![Platforms](https://img.shields.io/badge/Platform-Web%20%7C%20Windows%20%7C%20Android-e1a63b.svg)
 
----
+## 先试一块示例板
+
+打开网页即可看到内置的虚构双面板 **Demo-555**，不用先准备自己的 PCB 文件。
+
+1. 搜索并点选 **10 kΩ** 电阻，查看 R1、R2、R3 的位置。
+2. 点 **R2**，放大查看单个焊位和整板定位小图。
+3. 选择 **1 kΩ** 电阻，在正面的 R4 和背面的 R5 之间切换，试试背面镜像。
+
+想测试自己的导入流程？[示例文件目录](examples/demo-board/)里有坐标表、BOM 和含飞针数据的 Gerber 复核包，可用「导入新板」手动导入。
+
+## 导入自己的板
+
+点页面顶部的 **「导入新板」**，选择文件后点「导入并使用」。先导入前两项就能定位；有飞针数据时，再加第三项查看真实焊盘。
+
+| 文件 | 是否必选 | 用途 |
+| :--- | :---: | :--- |
+| SMT 定位表（CPL，`.csv` / `.xlsx`） | 必选 | 提供位号、X/Y 坐标、正背面和旋转角度；建议带封装列。 |
+| BOM 物料表（`.csv` / `.xlsx`） | 必选 | 按位号对应到物料；建议带料号、阻容值和封装。 |
+| PCB 板文件 | 可选 | 选择 `FlyingProbeTesting.json`，或包含该文件的 Gerber 复核 ZIP。ZIP 中如有可识别的板框、丝印和钻孔文件，也会读取。 |
+
+- **只有 CPL + BOM：** 常见封装会生成示意焊盘，方便定位。示意不等于实际焊盘，焊接前请对照 PCB 原图和元件本体确认 1 脚、阴极或正极。普通 Gerber ZIP 如果没有飞针文件，可以先不选第三项。
+- **KiCad 导出：** 如果你用的是 v1.0.0，导入前把定位 CSV 的 `Rot` 列改名为 `Rotation`；需要从定位表读取参数时，可把 `Val` 改为 `Value`。原列名兼容修复已在[修复分支](https://github.com/dreamchuxi/SMT-/tree/fix/kicad-cpl-rotation)通过测试，尚未合入 `main` 或发布到安装包。
+- **多块板切换与备份：** 在顶部按板卡筛选。换设备或清除浏览器数据前，用「导出板卡库」备份 `boards.json`，再在另一端导入。
+
+## 网页、Windows 和 Android 怎么选
+
+- **在线使用：** 直接打开[网页版](https://dreamchuxi.github.io/SMT-/)。加载页面需要联网，板卡文件仍在本机处理。
+- **下载后离线：** 下载仓库根目录的 [`index.html`](index.html)，在本机用浏览器打开，无需安装。
+- **离线客户端：** 在 [Releases](https://github.com/dreamchuxi/SMT-/releases/latest) 下载 Windows 10 / 11 绿色版 ZIP 或 Android 8.0+ APK，具体步骤见[安装说明](docs/INSTALL.md)。
 
 ## 界面预览
 
-### 桌面端（点击物料高亮同料全部焊位 + 丝印与封装缩略图）
+**桌面端：** 按物料高亮多个焊位，也可点板上的位号反查物料。
 
 ![桌面端界面预览](docs/screenshot-desktop.png)
 
-### 移动端（局部放大 + 整板定位小图 + 背面自动左右镜像）
+**移动端：** 支持单个位号放大、正背面切换和整板小图。
 
 <p align="center">
   <img src="docs/screenshot-mobile.png" alt="移动端背面镜像定位预览" width="320" />
 </p>
-
----
-
-## 核心特性
-
-- **点料即定位**：按物料编码聚合 BOM，自动渲染真实封装焊盘缩略图；点击物料即亮起本面全部对应位号。
-- **逐位放大与演示**：点击单个位号自动缩放聚焦，右上角小图实时标示局部在整板中的位置；支持「上一处 / 下一处 / 自动逐个演示」解放双手。
-- **极性与方向一目了然**：绿色标出当前器件焊盘，**橙色圆点与焊盘**标出芯片 1 脚、二极管/LED 阴极 `K` 或极性电容正极 `+`，同步显示网络名与坐标。
-- **背面自动水平镜像**：切至电路板背面时自动左右镜像，与把实板「保持上边不变左右翻面」的真实焊接视角完全一致，无需人脑二次翻转。
-- **纯浏览器导入任意新板**：内置无依赖 ZIP（`DecompressionStream`）、XLSX、RFC-4180 CSV 与 Gerber 解析器，直接导入 **CPL + BOM（+ 可选 Gerber 复核 ZIP）**，全部本地处理、不上传云端。
-- **无 Gerber 也能降级使用**：只有 CPL + BOM 时，自动按 `0201–2512`、`SOT-23`、`SOT-223`、`SOIC-8`、`SMA` 等常见封装生成示意焊盘。
-- **多板管理与离线备份**：支持同时管理多块板卡、按板卡筛选、移除/恢复内置示例板，以及一键导出/导入 `boards.json` 板卡库。
-
----
-
-## 快速上手
-
-### 方式一：网页版 / GitHub Pages（推荐，零安装）
-
-1. 直接下载或克隆本仓库，用任意现代浏览器双击打开根目录的 [`index.html`](index.html) 即可离线使用。
-2. 也可以在你的 GitHub 仓库中点击 **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `/ (root)`**，几秒后即可获得手机与电脑随时打开的在线版（解析仍在本地浏览器完成，不上传你的 PCB 文件）。
-
-### 方式二：下载独立客户端（Windows / Android）
-
-前往本仓库右侧的 **Releases** 页面下载预打包版本：
-
-- **Windows 10 / 11 绿色版**：`smt-solder-locator-win-x64.zip`（解压后双击 `点元件看焊位.exe` 或 `启动.bat`）
-- **Android 8.0+ 离线版**：`smt-solder-locator-android.apk`（无需联网权限，支持系统文件选择器导入板卡）
-
-详细安装与常见问题见 [`docs/INSTALL.md`](docs/INSTALL.md)。
-
-### 方式三：使用内置示例文件体验导入
-
-仓库 [`examples/demo-board/`](examples/demo-board/) 自带一套 100% 虚构的通用双面演示板（`Demo-555`，50 × 36 mm，16 个位号、含正背面）：
-
-- `demo_cpl.csv` — SMT 坐标定位表
-- `demo_bom.csv` — BOM 物料表
-- `demo_gerber_review.zip` — 含 `FlyingProbeTesting.json`、正背面丝印（`.GTO`/`.GBO`）、板框（`.GKO`）与钻孔（`.DRL`）
-
-点击页面顶部的 **「＋ 导入新板」** 选择以上三个文件即可立即验证完整导入流程。
-
----
-
-## 支持的导入文件格式
-
-| 文件 | 是否必选 | 支持格式 | 说明 |
-| :--- | :---: | :--- | :--- |
-| **SMT 定位表 (CPL)** | 必选 | `.xlsx` / `.csv` | 需含位号（`Designator`/`位号`）、`Mid X`、`Mid Y`、层（`Layer`/`Side`）、角度、封装等列 |
-| **BOM 物料表** | 必选 | `.xlsx` / `.csv` | 需含位号（支持逗号分隔多位号）、型号、参数值、料号、封装、描述等列 |
-| **PCB 板文件** | 可选 | `.zip` / `.json` | 立创 EDA 等导出的 Gerber 复核 ZIP（含 `FlyingProbeTesting.json` + `.GTO/.GBO/.GKO/.DRL`），或单独的 `FlyingProbeTesting.json` |
-
-> [!TIP]
-> 没有 PCB 板文件时直接留空即可，工具会自动依据封装字段生成示意焊盘并推算板框。
 
 ---
 
