@@ -209,7 +209,12 @@ def load_board_from_files(name: str, cpl_path: Path, bom_path: Path, pcb_path: P
         code = b.get("code") or ref
         pref = re.match(r"[A-Z]+", ref, re.I)[0].upper()
         cat = cat_map.get(pref, "其他")
-        marker, key = ("K", "2") if pref in ("LED", "D") else ("1", "1") if pref in ("U", "Q", "J", "DRV", "OK") else ("+", "1") if (pref == "C" and re.search(r"CASE|TANT|电解", fp, re.I)) else ("", "1")
+        if pref in ("D", "LED"):
+            marker, key = "", ""
+            note = "工具不推断二极管或 LED 的正负极。请对照原 PCB 设计、丝印与器件规格书确认 A / K。"
+        else:
+            marker, key = ("1", "1") if pref in ("U", "Q", "J", "DRV", "OK") else ("+", "1") if (pref == "C" and re.search(r"CASE|TANT|电解", fp, re.I)) else ("", "1")
+            note = "器件 1 脚或极性端请对照橙色焊盘标记核对方向。" if marker else "无正负极。按封装和数值配料。"
         pads = pads_by_ref.get(ref) or [{"n": "1", "x": x, "y": y, "net": "", "w": 1.2, "h": 1.2, "shape": "R", "angle": rot, "drill": 0.0, "dip": not smd}]
         parts.append(
             {
@@ -217,7 +222,7 @@ def load_board_from_files(name: str, cpl_path: Path, bom_path: Path, pcb_path: P
                 "value": val or model, "code": code, "name": b.get("name") or f"{cat} {fp}".strip(),
                 "fp": fp, "x": x, "y": y, "side": side, "rot": rot, "smd": smd,
                 "pads": pads, "marker": marker, "key": key,
-                "note": "器件 1 脚或极性端请对照橙色焊盘标记核对方向。" if marker else "无正负极。按封装和数值配料。",
+                "note": note,
                 "optional": False,
             }
         )

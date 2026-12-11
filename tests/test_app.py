@@ -1,11 +1,12 @@
 """
 [INPUT]: 根目录 index.html、examples/demo-board/ 示例文件与本地 Chromium/Edge 浏览器。
-[OUTPUT]: 全链路离线交互断言（点击、镜像、放大、演示、三件套导入、降级导入、KiCad 坐标角度、删除与空态恢复）。
+[OUTPUT]: 全链路离线交互断言（点击、镜像、放大、演示、三件套导入、降级导入、KiCad 坐标角度、二极管极性、删除与空态恢复）。
 [POS]: tests/ 的主端到端验证脚本，不产生持久化脏文件。
 [PROTOCOL]: Update this header on change, then check GEMINI.md
 """
 from __future__ import annotations
 
+import json
 import os
 import runpy
 from tempfile import TemporaryDirectory
@@ -18,6 +19,105 @@ DEMO_DIR = REPO_ROOT / "examples" / "demo-board"
 
 KICAD_CPL = b"Ref,Val,Package,PosX,PosY,Rot,Side\nD901,1N4148,SOD-123,10.4,12.2,90,bottom\n"
 KICAD_BOM = b"Designator,Footprint\nD901,SOD-123\n"
+
+
+POLARITY_CPL = b"""Ref,Val,Package,PosX,PosY,Rot,Side
+D11,DIODE,SOD-123,10,10,0,top
+D12,DIODE,SOD-123,15,15,90,bottom
+LED11,RED,LED_0603,20,20,0,top
+LED12,RED,LED_0603,25,25,90,bottom
+R11,10k,0603,30,30,0,top
+C11,10u,CASE-A,35,35,0,top
+U11,555,SOIC-8,40,40,0,top
+"""
+POLARITY_BOM = b"Designator,Footprint\nD11,SOD-123\nD12,SOD-123\nLED11,LED_0603\nLED12,LED_0603\nR11,0603\nC11,CASE-A\nU11,SOIC-8\n"
+DIODE_REFS = ("D11", "D12", "LED11", "LED12")
+PROBE = json.dumps({"lengthUnit": "mil", "pins": {"rows": [
+    [0, f"{ref}_{n}", 100 + 200*i + n, 110 + i*100, "", "SMD",
+     "K_NET" if n == (1 if i % 2 == 0 else 2) else "A_NET", "", "R", 40, 40, 0, 0, 0]
+    for i, ref in enumerate(DIODE_REFS) for n in (1, 2)
+]}}).encode()
+
+
+def assert_no_polarity(part):
+    assert not part["marker"], (part["ref"], part["marker"], part["key"])
+    assert "不推断" in part["note"], part["note"]
+
+
+def verify_polarity_cli():
+    load_board = runpy.run_path(str(REPO_ROOT / "src" / "build_app.py"))["load_board_from_files"]
+    with TemporaryDirectory() as tmp:
+        cpl, bom, probe = [Path(tmp) / name for name in ("pos.csv", "bom.csv", "probe.json")]
+        for file, data in ((cpl, POLARITY_CPL), (bom, POLARITY_BOM), (probe, PROBE)):
+            file.write_bytes(data)
+        for pcb in (None, probe):
+            parts = {p["ref"]: p for p in load_board("Polarity", cpl, bom, pcb)["parts"]}
+            for ref in DIODE_REFS:
+                assert_no_polarity(parts[ref])
+            if pcb:
+                for ref, key in zip(DIODE_REFS, ("1", "2", "1", "2")):
+                    assert next(p["n"] for p in parts[ref]["pads"] if p["net"] == "K_NET") == key
+            assert [parts[ref]["marker"] for ref in ("R11", "C11", "U11")] == ["", "+", "1"]
+    print("[PASS] Python CLI: no guessed polarity; keep real pads and other markers")
+
+
+def verify_polarity_ui(page):
+    def upload(field, name, data, mime):
+        page.locator(field).set_input_files({"name": name, "mimeType": mime, "buffer": data})
+
+    def assert_display(ref):
+        page.locator(f'#cards [data-code="{ref}"]').click()
+        page.locator(f'#refs [data-ref="{ref}"]').click()
+        target = page.locator(f'#mapHost g[data-ref="{ref}"]')
+        assert target.locator('rect[fill="#c26100"]').count() == 0, ref
+        assert target.locator('circle[fill="#ffcc60"]').count() == 0, ref
+        assert target.locator('rect[fill="#087769"]').count() == 2, ref
+        info = page.locator("#targetInfo").inner_text()
+        assert "不推断" in info and "橙色 K" not in info and "旧阴极提示" not in info, info
+        assert page.locator("#smallMap").is_visible()
+        matrix = page.locator("#mapHost svg > g").first.get_attribute("transform")
+        assert matrix.startswith("matrix(-1" if ref.endswith("12") else "matrix(1"), matrix
+
+    for use_probe in (False, True):
+        page.locator("#addBoard").click()
+        upload("#fCpl", "polarity.csv", POLARITY_CPL, "text/csv")
+        upload("#fBom", "bom.csv", POLARITY_BOM, "text/csv")
+        if use_probe:
+            upload("#fPcb", "probe.json", PROBE, "application/json")
+        page.locator("#bName").fill(f"Polarity {use_probe}")
+        page.locator("#impGo").click()
+        page.wait_for_selector("#importNote.ok")
+        for ref in DIODE_REFS:
+            assert_display(ref)
+        for ref in ("R11", "C11", "U11"):
+            page.locator(f'#cards [data-code="{ref}"]').click()
+            target = page.locator(f'#mapHost g[data-ref="{ref}"]')
+            assert target.locator('rect[fill="#c26100"]').count() == (0 if ref == "R11" else 1)
+
+    print("[PASS] Browser: front and mirrored back, with/without probe, no inferred K, zoom works")
+    legacy = page.evaluate("""() => {
+      const board = structuredClone(Object.values(imp).find(b => b.name === 'Polarity True'));
+      board.name = 'Legacy Polarity';
+      for (const part of board.parts.filter(p => ['二极管','指示灯'].includes(p.cat))) {
+        Object.assign(part, {marker:'K', key:'2', note:'旧阴极提示：橙色 2 脚'});
+      }
+      return {legacy: board};
+    }""")
+    page.evaluate("(legacy) => localStorage.setItem(LIBKEY, JSON.stringify(legacy))", legacy)
+    page.reload()
+    for ref in DIODE_REFS:
+        assert_display(ref)
+    upload("#libIn", "boards.json", json.dumps(legacy).encode(), "application/json")
+    page.wait_for_selector("#importNote.ok")
+    for ref in DIODE_REFS:
+        assert_display(ref)
+    with page.expect_download() as download:
+        page.locator("#libOut").click()
+    parts = json.loads(download.value.path().read_bytes())["legacy"]["parts"]
+    for part in parts:
+        if part["ref"] in DIODE_REFS:
+            assert_no_polarity(part)
+    print("[PASS] Old local storage and imported backups show no old K; exported backup is clean")
 
 
 def verify_kicad_cli() -> None:
@@ -134,6 +234,8 @@ def run_tests() -> None:
         assert part.locator("title").text_content() == "D901 · 1N4148"
         print("[PASS] KiCad native CSV: bottom part, vertical pad centers, 90° rotation and value")
 
+        verify_polarity_ui(page)
+
         # 8. Delete all boards -> clean empty state -> restore demo board
         while page.locator("#boardChips [data-del]").count() > 0:
             page.locator("#boardChips [data-del]").first.click()
@@ -157,3 +259,4 @@ def run_tests() -> None:
 if __name__ == "__main__":
     run_tests()
     verify_kicad_cli()
+    verify_polarity_cli()

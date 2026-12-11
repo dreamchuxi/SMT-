@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-[INPUT]: 由 build_app.py 注入默认板卡 JSON（/*DATA*/）与 svg_renderer.js（/*SVG*/）；运行时读取用户本地导入的 CPL/BOM/Gerber 文件（含 KiCad 原生定位 CSV）。
+[INPUT]: 由 build_app.py 注入默认板卡 JSON（/*DATA*/）与 svg_renderer.js（/*SVG*/）；运行时读取用户本地导入的 CPL/BOM/Gerber 文件（含 KiCad 原生定位 CSV），不推断二极管或 LED 极性。
 [OUTPUT]: 单文件零依赖离线 PCB 手焊贴片定位工具（支持网页、GitHub Pages、Electron 与 Android WebView）。
 [POS]: src/ 的前端主模板，编译后输出至根目录 index.html。
 [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -124,7 +124,7 @@ dialog::backdrop{background:rgba(15,40,37,.45)}
       <button class="minimap" id="smallMap" title="返回整板"></button>
       <div class="hud" id="hud"></div>
     </div>
-    <div class="key">绿色焊盘是所选器件的位置，<b>橙色焊盘</b>是方向基准（1 脚 / 阴极 K / 正极 +）。右上小图标出局部在整板的位置。</div>
+    <div class="key">绿色焊盘是所选器件的位置，<b>橙色焊盘</b>是方向提示（如 1 脚或正极 +）。二极管和 LED 仅定位，不推断阴极。右上小图标出局部在整板的位置。</div>
     <div class="actions">
       <button id="overview" type="button">看整板</button>
       <button id="prev" type="button">← 上一处</button>
@@ -156,6 +156,16 @@ dialog::backdrop{background:rgba(15,40,37,.45)}
 const BAKED = /*DATA*/;
 const LIBKEY = 'smtLocator-boards-v1';
 const HIDDENKEY = 'smtLocator-hidden-v1';
+const DIODE_NOTE = '工具不推断二极管或 LED 的正负极。请对照原 PCB 设计、丝印与器件规格书确认 A / K。';
+const refPrefix = (ref) => (String(ref).match(/^[A-Z]+/i)?.[0] || '').toUpperCase();
+const isDiode = (ref, cat) => ['D', 'LED'].includes(refPrefix(ref)) || ['二极管', '指示灯'].includes(cat);
+
+// Backups, local storage and baked boards can contain old inferred polarity.
+function withoutGuessedPolarity(board) {
+  return { ...board, parts: board.parts.map((p) => isDiode(p.ref, p.cat)
+    ? { ...p, marker: '', key: '', note: DIODE_NOTE }
+    : p) };
+}
 
 const safeGet = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k) || fallback); } catch { return JSON.parse(fallback); } };
 const safeSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -166,9 +176,9 @@ const B = {};
 function syncBoards() {
   for (const k of Object.keys(B)) delete B[k];
   for (const [k, v] of Object.entries(BAKED)) {
-    if (!hiddenBaked.has(k)) B[k] = v;
+    if (!hiddenBaked.has(k)) B[k] = withoutGuessedPolarity(v);
   }
-  Object.assign(B, imp);
+  for (const [k, v] of Object.entries(imp)) B[k] = withoutGuessedPolarity(v);
 }
 syncBoards();
 
@@ -904,8 +914,8 @@ const CAT_MAP = {
 const catOf = (ref) => CAT_MAP[String(ref).match(/^[A-Z]+/i)?.[0].toUpperCase()] || '其他';
 
 function polarity(ref, fp) {
-  const pre = (String(ref).match(/^[A-Z]+/i)?.[0] || '').toUpperCase();
-  if (pre === 'LED' || pre === 'D') return { marker: 'K', key: '2' };
+  const pre = refPrefix(ref);
+  if (isDiode(ref)) return { marker: '', key: '' };
   if (['U', 'IC', 'Q', 'J', 'CN', 'DRV', 'OK'].includes(pre)) return { marker: '1', key: '1' };
   if (pre === 'C' && /A$|CASE|CA|TANT|电解|POL/i.test(fp || '')) return { marker: '+', key: '1' };
   return { marker: '', key: '1' };
@@ -950,13 +960,12 @@ function synthPads(ref, fp, x, y, rot, pins) {
 }
 
 function noteOf(ref, cat, fp) {
-  const pre = (String(ref).match(/^[A-Z]+/i)?.[0] || '').toUpperCase();
+  if (isDiode(ref, cat)) return DIODE_NOTE;
+  const pre = refPrefix(ref);
   if (['R', 'C', 'L', 'FB', 'F', 'Y', 'X'].includes(pre)) {
     if (pre === 'C' && /A$|CASE|CA|TANT|电解|POL/i.test(fp || '')) return '有极性电容：正极标记对 1 脚，负极条纹对 2 脚。';
     return '无正负极。按封装和数值配料。';
   }
-  if (pre === 'LED') return 'A 在 1 脚；K 在 2 脚。按实际 LED 的阴极标记辨向。';
-  if (pre === 'D') return '带色环或白边的一端是阴极 K，对图中橙色 2 脚；1 脚为 A。';
   if (['J', 'CN', 'P', 'H'].includes(pre)) return '连接器先核对 1 脚与插口朝向，再焊固定片。';
   return '器件 1 脚对图中橙色标记；按实际封装的圆点、缺口或引脚图辨向。';
 }

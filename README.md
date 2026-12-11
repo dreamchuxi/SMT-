@@ -1,6 +1,6 @@
 # 点元件看焊位 · SMT Solder Locator
 
-> **纯离线、零依赖的 PCB 手焊贴片定位工具** — 点一下手上的元器件，立刻在电路板上高亮全部焊盘与极性方向，支持网页直开、Windows 绿色版与 Android 离线 APK。
+> **纯离线、零依赖的 PCB 手焊贴片定位工具** — 点一下手上的元器件，立刻在电路板上高亮对应的焊盘位置，支持网页直开、Windows 绿色版与 Android 离线 APK。
 >
 > *A zero-dependency, 100% offline interactive PCB hand-soldering locator for Web, Windows, and Android. Import any CPL + BOM (+ optional Gerber/FlyingProbe ZIP) directly in the browser.*
 
@@ -28,7 +28,7 @@
 
 - **点料即定位**：按物料编码聚合 BOM，自动渲染真实封装焊盘缩略图；点击物料即亮起本面全部对应位号。
 - **逐位放大与演示**：点击单个位号自动缩放聚焦，右上角小图实时标示局部在整板中的位置；支持「上一处 / 下一处 / 自动逐个演示」解放双手。
-- **极性与方向一目了然**：绿色标出当前器件焊盘，**橙色圆点与焊盘**标出芯片 1 脚、二极管/LED 阴极 `K` 或极性电容正极 `+`，同步显示网络名与坐标。
+- **焊盘定位与方向提示**：绿色标出当前器件焊盘；部分器件的橙色标记提示 1 脚或电容正极。二极管和 LED 不推断阴极；焊接前请对照原 PCB 设计、丝印与器件规格书。
 - **背面自动水平镜像**：切至电路板背面时自动左右镜像，与把实板「保持上边不变左右翻面」的真实焊接视角完全一致，无需人脑二次翻转。
 - **纯浏览器导入任意新板**：内置无依赖 ZIP（`DecompressionStream`）、XLSX、RFC-4180 CSV 与 Gerber 解析器，直接导入 **CPL + BOM（+ 可选 Gerber 复核 ZIP）**，全部本地处理、不上传云端。
 - **无 Gerber 也能降级使用**：只有 CPL + BOM 时，自动按 `0201–2512`、`SOT-23`、`SOT-223`、`SOIC-8`、`SMA` 等常见封装生成示意焊盘。
